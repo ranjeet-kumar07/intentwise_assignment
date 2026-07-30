@@ -168,7 +168,8 @@ public class HttpFetcher {
         }
         String body = ResponseBodies.decode(raw, response.headers().map());
 
-        return new FetchResponse(response.statusCode(), response.headers().map(), body, durationMs, attemptNumber);
+        return new FetchResponse(response.statusCode(), response.headers().map(), body,
+                raw.length, durationMs, attemptNumber);
     }
 
     private TokenBucketRateLimiter limiterFor(String sourceName, HttpSpec spec) {

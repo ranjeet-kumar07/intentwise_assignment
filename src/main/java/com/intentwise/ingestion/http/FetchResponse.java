@@ -16,6 +16,9 @@ import java.util.Optional;
  * @param status     HTTP status code
  * @param headers    response headers, keys lower-cased
  * @param body       response body as text
+ * @param wireBytes  bytes actually received, before any gzip decoding. This is the number that
+ *                   reflects what the transfer cost; the decoded string's length would overstate
+ *                   it several-fold for a compressed JSON payload.
  * @param durationMs wall-clock time for the successful attempt
  * @param attempts   how many attempts it took, including the successful one
  */
@@ -23,6 +26,7 @@ public record FetchResponse(
         int status,
         Map<String, List<String>> headers,
         String body,
+        int wireBytes,
         long durationMs,
         int attempts) {
 
