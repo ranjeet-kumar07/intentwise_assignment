@@ -1,0 +1,24 @@
+spring:
+  datasource:
+    # A named in-memory database per JVM, isolated from the dev H2 profile.
+    url: jdbc:h2:mem:ingestion-test;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver
+  flyway:
+    locations: classpath:db/migration/{vendor}
+    clean-disabled: false
+
+ingestion:
+  executor:
+    threads: 4
+    queue-capacity: 16
+  scheduler:
+    enabled: false
+  sinks:
+    jsonl:
+      directory: ./target/test-jsonl
+
+logging:
+  level:
+    com.intentwise.ingestion: INFO

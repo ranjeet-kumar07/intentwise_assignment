@@ -9,6 +9,7 @@ import com.intentwise.ingestion.extract.ExtractedRecord;
 import com.intentwise.ingestion.extract.RecordExtractor;
 import com.intentwise.ingestion.http.FetchRequest;
 import com.intentwise.ingestion.http.FetchResponse;
+import com.intentwise.ingestion.http.HttpFetchException;
 import com.intentwise.ingestion.http.HttpFetcher;
 import com.intentwise.ingestion.pagination.PageContext;
 import com.intentwise.ingestion.pagination.Paginator;
@@ -164,7 +165,17 @@ public class IngestionEngine {
                 return StopReason.LOOP_DETECTED;
             }
 
-            FetchResponse response = fetcher.fetch(authenticator.apply(request), def.http(), def.name());
+            FetchResponse response;
+            try {
+                response = fetcher.fetch(authenticator.apply(request), def.http(), def.name());
+            } catch (HttpFetchException e) {
+                // Attempts that ended in failure still hit the upstream and still spent its quota.
+                // Without this the run reports 0 requests for a page that burned five, and the
+                // reason the rate limit ran out stays invisible in exactly the runs where it
+                // matters most.
+                metrics.requestsFailed(e.attempts());
+                throw e;
+            }
             metrics.pageFetched(response.wireBytes(), response.attempts());
 
             DocumentContext body = Json.parse(response.body());

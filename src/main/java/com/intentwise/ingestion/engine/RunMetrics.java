@@ -32,6 +32,11 @@ public class RunMetrics {
         bytesDownloaded += bodyBytes;
     }
 
+    /** Records attempts that failed outright, so a failed page still shows its quota cost. */
+    public void requestsFailed(int attempts) {
+        httpRequests += attempts;
+    }
+
     public void recordsExtracted(long count) {
         recordsExtracted += count;
     }
