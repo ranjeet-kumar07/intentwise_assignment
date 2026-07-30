@@ -1,0 +1,57 @@
+# One command to run the whole thing:  docker compose up --build
+#
+# Brings up PostgreSQL and the ingestion service, waits for the database to be genuinely ready,
+# and exposes the API on http://localhost:8080 with Swagger UI at /swagger-ui.html.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ingestion
+      POSTGRES_USER: ingestion
+      POSTGRES_PASSWORD: ingestion
+    ports:
+      # Exposed so you can psql into it and query the ingested JSONB directly.
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # -U and -d are not optional here: without them pg_isready checks the wrong database and
+      # reports healthy while the one the app needs is still initialising.
+      test: ["CMD-SHELL", "pg_isready -U ingestion -d ingestion"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  ingestion:
+    build: .
+    depends_on:
+      postgres:
+        # service_healthy, not just service_started -- Flyway runs at boot and would fail against
+        # a database still accepting no connections.
+        condition: service_healthy
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ingestion
+      SPRING_DATASOURCE_USERNAME: ingestion
+      SPRING_DATASOURCE_PASSWORD: ingestion
+      JSONL_DIR: /app/data/jsonl
+
+      # Optional credentials for the demo sources. Both work unset:
+      #   GITHUB_TOKEN unset  -> anonymous, 60 requests/hour instead of 5000
+      #   NASA_API_KEY unset  -> DEMO_KEY, ~30 requests/hour per IP
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      NASA_API_KEY: ${NASA_API_KEY:-}
+
+      # Off by default so the service does not start calling third-party APIs on a timer the
+      # moment a reviewer brings it up.
+      SCHEDULER_ENABLED: ${SCHEDULER_ENABLED:-false}
+    ports:
+      - "8080:8080"
+    volumes:
+      - jsonl:/app/data
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  jsonl:
