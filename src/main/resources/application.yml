@@ -1,0 +1,84 @@
+spring:
+  application:
+    name: generic-ingestion-service
+
+  datasource:
+    # Overridden by SPRING_DATASOURCE_URL in docker-compose.
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/ingestion}
+    username: ${SPRING_DATASOURCE_USERNAME:ingestion}
+    password: ${SPRING_DATASOURCE_PASSWORD:ingestion}
+    hikari:
+      # Comfortably above ingestion.executor.threads (8): each run holds a connection while writing
+      # a page, and starving the pool would serialise runs that are otherwise independent.
+      maximum-pool-size: 16
+      connection-timeout: 10000
+      pool-name: ingestion-pool
+
+  flyway:
+    enabled: true
+    # {vendor} resolves to 'postgresql' or 'h2'. Separate baselines rather than a lowest-common
+    # -denominator schema, so PostgreSQL keeps JSONB and its GIN index.
+    locations: classpath:db/migration/{vendor}
+    baseline-on-migrate: true
+
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  error:
+    include-message: always
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      show-details: always
+  health:
+    # The service is unhealthy without its database -- it cannot record a run, let alone store one.
+    db:
+      enabled: true
+
+springdoc:
+  swagger-ui:
+    path: /swagger-ui.html
+    operations-sorter: method
+
+ingestion:
+  executor:
+    threads: 8
+    queue-capacity: 64
+  sinks:
+    jsonl:
+      directory: ${JSONL_DIR:./data/jsonl}
+  scheduler:
+    # Off by default. A service that starts hitting third-party APIs on a timer the moment it boots
+    # is a bad citizen and a surprise; scheduling should be an explicit choice.
+    enabled: ${SCHEDULER_ENABLED:false}
+    cron: ${SCHEDULER_CRON:0 0 * * * *}
+
+logging:
+  level:
+    com.intentwise.ingestion: INFO
+    org.springframework.jdbc.core: WARN
+  pattern:
+    console: "%d{HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
+
+---
+# Zero-infrastructure profile: in-memory H2, no Docker, no Postgres.
+#   mvn spring-boot:run -Dspring-boot.run.profiles=h2
+spring:
+  config:
+    activate:
+      on-profile: h2
+  datasource:
+    url: jdbc:h2:mem:ingestion;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password: ""
+    driver-class-name: org.h2.Driver

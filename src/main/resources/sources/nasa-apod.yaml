@@ -1,0 +1,58 @@
+# NASA APOD — API key in the query string, unpaginated array response.
+#
+# Structurally the odd one out, which is why it is here:
+#
+#  * The credential is a *query parameter*, not a header — the style a large share of public APIs
+#    use, and the reason FetchRequest tracks which query values to redact in logs.
+#  * The response body is a bare JSON array at the root, so recordsPath is '$' rather than a
+#    nested field.
+#  * No pagination at all, exercising the single-page path.
+#  * Its 'date' field is a plain date with no time or zone, exercising the date parsing fallbacks.
+#
+# DEMO_KEY works out of the box but is limited to ~30 requests/hour per IP. Set NASA_API_KEY
+# (free from https://api.nasa.gov) to raise it.
+
+name: nasa-apod
+displayName: "NASA — Astronomy Picture of the Day"
+description: >
+  Recent Astronomy Picture of the Day entries. Demonstrates query-parameter API-key auth and an
+  unpaginated root-array response.
+tags: [demo, api-key, single-page]
+
+request:
+  baseUrl: https://api.nasa.gov
+  path: /planetary/apod
+  query:
+    # 'count' asks for N random entries, which keeps the demo self-contained without needing a
+    # date range computed at request time.
+    count: "25"
+    thumbs: "true"
+
+auth:
+  type: api_key
+  in: query
+  name: api_key
+  value: "${env:NASA_API_KEY:-DEMO_KEY}"
+
+pagination:
+  type: none
+
+extraction:
+  recordsPath: $
+  # APOD entries are keyed by date, but 'count' returns random entries that can repeat — the
+  # upsert on this key is what stops repeated runs inflating the row count.
+  idPath: $.date
+  timestampPath: $.date
+
+http:
+  # DEMO_KEY allows roughly 30 requests/hour, so stay well under it.
+  requestsPerSecond: 1
+  maxRetries: 3
+
+sinks:
+  - type: jdbc
+  # Second sink, to demonstrate that a source can fan out to multiple destinations and that the
+  # Sink seam works for something that is not a database.
+  - type: jsonl
+    options:
+      directory: ./data/jsonl

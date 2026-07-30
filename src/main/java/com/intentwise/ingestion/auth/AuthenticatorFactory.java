@@ -5,6 +5,8 @@ import com.intentwise.ingestion.config.model.AuthSpec;
 import com.intentwise.ingestion.config.model.Enums.CredentialLocation;
 import com.intentwise.ingestion.config.model.SourceDefinition;
 import com.intentwise.ingestion.http.HttpFetcher;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 import java.util.LinkedHashMap;
@@ -23,6 +25,8 @@ import java.util.concurrent.ConcurrentHashMap;
 @Component
 public class AuthenticatorFactory {
 
+    private static final Logger log = LoggerFactory.getLogger(AuthenticatorFactory.class);
+
     private final SecretResolver secrets;
     private final HttpFetcher fetcher;
     private final Map<String, OAuth2ClientCredentialsAuthenticator> oauthCache = new ConcurrentHashMap<>();
@@ -39,13 +43,12 @@ public class AuthenticatorFactory {
         return switch (auth.type()) {
             case NONE -> Authenticator.NOOP;
 
-            case API_KEY -> new ApiKeyAuthenticator(
-                    auth.name(),
-                    secrets.resolve(auth.value(), ctx + ".value"),
-                    auth.in() == CredentialLocation.QUERY);
+            case API_KEY -> optional(def, secrets.resolve(auth.value(), ctx + ".value"),
+                    value -> new ApiKeyAuthenticator(auth.name(), value,
+                            auth.in() == CredentialLocation.QUERY));
 
-            case BEARER -> new BearerTokenAuthenticator(
-                    secrets.resolve(auth.value(), ctx + ".value"));
+            case BEARER -> optional(def, secrets.resolve(auth.value(), ctx + ".value"),
+                    BearerTokenAuthenticator::new);
 
             case BASIC -> new BasicAuthenticator(
                     secrets.resolve(auth.username(), ctx + ".username"),
@@ -66,6 +69,31 @@ public class AuthenticatorFactory {
                         extra);
             });
         };
+    }
+
+    /**
+     * Supports the <em>optional credential</em> pattern.
+     *
+     * <p>A definition can declare {@code ${env:GITHUB_TOKEN:-}} — a credential reference with an
+     * empty default — to mean "authenticate if a token is configured, otherwise go anonymous".
+     * Several public APIs work exactly this way: usable without a key, far better with one.
+     *
+     * <p>Without this, an empty resolved value would produce a literal {@code Authorization:
+     * Bearer } header, which upstreams reject with a 401 — turning "no token configured" into a
+     * confusing authentication failure rather than a working anonymous run. The distinction from a
+     * <em>missing required</em> secret is preserved: a bare {@code ${env:NAME}} with no default
+     * still fails loudly in {@link SecretResolver}.
+     */
+    private Authenticator optional(SourceDefinition def,
+                                   String resolved,
+                                   java.util.function.Function<String, Authenticator> build) {
+        if (resolved == null || resolved.isBlank()) {
+            log.info("[{}] no credential configured for {} auth; proceeding anonymously "
+                            + "(rate limits are usually much lower without one)",
+                    def.name(), def.auth().type().name().toLowerCase());
+            return Authenticator.NOOP;
+        }
+        return build.apply(resolved);
     }
 
     /** Drops any cached authenticator for a source, so a re-registered definition takes effect. */

@@ -1,0 +1,40 @@
+# Rick and Morty API — cursor pagination via a next-URL in the response body.
+#
+# Chosen as a demo source because its continuation token is a complete URL nested inside the
+# payload (info.next), which is structurally different from both GitHub's Link header and PokéAPI's
+# offset window. No authentication, so it also exercises the unauthenticated path.
+#
+# Docs: https://rickandmortyapi.com/documentation
+
+name: rickandmorty-characters
+displayName: "Rick and Morty — Characters"
+description: >
+  Public, unauthenticated character catalogue. Demonstrates cursor pagination where the next page
+  is an absolute URL embedded in the response body.
+tags: [demo, no-auth, cursor]
+
+request:
+  baseUrl: https://rickandmortyapi.com
+  path: /api/character
+
+auth:
+  type: none
+
+pagination:
+  type: cursor
+  nextPath: $.info.next
+  # 42 pages exist at 20 records each; 5 keeps the demo quick while still proving multi-page walking.
+  maxPages: 5
+
+extraction:
+  recordsPath: $.results
+  idPath: $.id
+  timestampPath: $.created
+
+http:
+  # No published rate limit, but the API asks for courtesy and this is a free service.
+  requestsPerSecond: 5
+  maxRetries: 3
+
+sinks:
+  - type: jdbc

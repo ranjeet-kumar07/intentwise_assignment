@@ -1,0 +1,46 @@
+# PokéAPI — offset/limit window pagination.
+#
+# Included because offset/limit has different stop semantics from the cursor sources: a short page
+# genuinely means the end of the data, and the paginator advances by records actually returned
+# rather than by the requested limit (PokéAPI caps page size server-side, which is exactly the
+# case a fixed stride would silently skip records on).
+#
+# The response has no per-record id or timestamp — records are {name, url} pairs — so this source
+# also exercises the composite-natural-key path.
+#
+# Docs: https://pokeapi.co/docs/v2
+
+name: pokeapi-pokemon
+displayName: "PokéAPI — Pokémon index"
+description: >
+  Pokémon name/URL index. Demonstrates offset-limit pagination and composite natural keys for a
+  source with no id field of its own.
+tags: [demo, no-auth, offset-limit]
+
+request:
+  baseUrl: https://pokeapi.co
+  path: /api/v2/pokemon
+
+auth:
+  type: none
+
+pagination:
+  type: offset_limit
+  offsetParam: offset
+  limitParam: limit
+  pageSize: 100
+  totalCountPath: $.count
+  maxPages: 4
+
+extraction:
+  recordsPath: $.results
+  # No id field; the resource URL is unique and stable, so it stands in as the key.
+  idFields: ["url"]
+
+http:
+  # PokéAPI is free and asks consumers to cache and be gentle. 3/s is polite for a demo.
+  requestsPerSecond: 3
+  maxRetries: 3
+
+sinks:
+  - type: jdbc
