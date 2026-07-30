@@ -3,7 +3,6 @@ package com.intentwise.ingestion.util;
 import com.jayway.jsonpath.Configuration;
 import com.jayway.jsonpath.DocumentContext;
 import com.jayway.jsonpath.JsonPath;
-import com.jayway.jsonpath.Option;
 import com.jayway.jsonpath.spi.json.JacksonJsonProvider;
 import com.jayway.jsonpath.spi.mapper.JacksonMappingProvider;
 
@@ -20,10 +19,13 @@ import com.jayway.jsonpath.spi.mapper.JacksonMappingProvider;
  */
 public final class Json {
 
+    // No DEFAULT_PATH_LEAF_TO_NULL and no SUPPRESS_EXCEPTIONS: both turn "this path does not
+    // exist" into "this path is null", which is exactly the distinction the extractor relies on to
+    // catch a misspelled recordsPath. Callers that legitimately expect an absent path -- pagination
+    // hints, mainly -- catch PathNotFoundException themselves in JsonPaths.
     private static final Configuration CONFIG = Configuration.builder()
             .jsonProvider(new JacksonJsonProvider())
             .mappingProvider(new JacksonMappingProvider())
-            .options(Option.DEFAULT_PATH_LEAF_TO_NULL)
             .build();
 
     private Json() {

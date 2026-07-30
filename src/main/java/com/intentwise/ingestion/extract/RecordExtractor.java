@@ -57,14 +57,13 @@ public class RecordExtractor {
         try {
             raw = body.read(spec.recordsPath());
         } catch (PathNotFoundException e) {
-            if (strictPaths) {
-                throw new ExtractionException(
-                        ("extraction.recordsPath '%s' matched nothing in the response from '%s'. "
-                                + "Check the path against the actual payload shape.")
-                                .formatted(spec.recordsPath(), def.name()), e);
-            }
-            log.warn("[{}] page {} has no '{}'; treating as empty", def.name(), pageIndex, spec.recordsPath());
-            return List.of();
+            return absent(def, spec, pageIndex, strictPaths, e);
+        }
+        // Checked explicitly as well as via the exception: some JSONPath configurations resolve a
+        // missing leaf to null instead of throwing, and a misspelled recordsPath must not be able
+        // to slip through as "zero records" under either behaviour.
+        if (raw == null) {
+            return absent(def, spec, pageIndex, strictPaths, null);
         }
 
         JsonNode node = MAPPER.valueToTree(raw);
@@ -86,6 +85,28 @@ public class RecordExtractor {
             extracted.add(toRecord(def, spec, normalise(record), pageIndex));
         }
         return extracted;
+    }
+
+    /**
+     * Handles a {@code recordsPath} that matched nothing.
+     *
+     * <p>Strict on the first page, where it means the configuration is wrong and a run reporting
+     * success having stored nothing would be worse than a clear failure. Lenient afterwards, where
+     * a mid-run shape change is better absorbed as an empty page than as a lost run.
+     */
+    private List<ExtractedRecord> absent(SourceDefinition def,
+                                         ExtractionSpec spec,
+                                         int pageIndex,
+                                         boolean strictPaths,
+                                         Throwable cause) {
+        if (strictPaths) {
+            throw new ExtractionException(
+                    ("extraction.recordsPath '%s' matched nothing in the response from '%s'. "
+                            + "Check the path against the actual payload shape.")
+                            .formatted(spec.recordsPath(), def.name()), cause);
+        }
+        log.warn("[{}] page {} has no '{}'; treating as empty", def.name(), pageIndex, spec.recordsPath());
+        return List.of();
     }
 
     /**
